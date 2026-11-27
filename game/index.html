@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunset Ring Run</title>
+    <link rel="icon" href="data:,">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.min.js"
+  }
+}
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a2233; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hidden { display: none !important; }
+
+  /* HUD: lit instruments over the view */
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #ffe9c4; text-shadow: 0 1px 3px rgba(0,0,0,0.8); z-index: 5; }
+  .panel { position: absolute; background: rgba(10, 14, 26, 0.55); border: 1px solid rgba(255, 180, 80, 0.35); border-radius: 8px; padding: 8px 12px; }
+  #speedAlt { top: 14px; left: 14px; text-align: left; }
+  #speedAlt .big { font-size: 34px; font-weight: 700; color: #ffd27d; line-height: 1; }
+  #speedAlt .unit { font-size: 11px; color: #ffb347; letter-spacing: 1px; }
+  #speedAlt .row { display: flex; gap: 16px; }
+  #compassBox { top: 14px; left: 50%; transform: translateX(-50%); width: 280px; text-align: center; }
+  #tape { position: relative; height: 22px; overflow: hidden; border-bottom: 1px solid rgba(255, 180, 80, 0.5); }
+  .tape-tick { position: absolute; top: 2px; transform: translateX(-50%); font-size: 13px; color: #ffe9c4; }
+  #tapeNeedle { font-size: 13px; color: #ffd27d; margin-top: 2px; }
+  #targetRow { margin-top: 4px; font-size: 13px; color: #9be8ff; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  #targetArrow { display: inline-block; font-size: 18px; color: #ff8833; transition: transform 0.1s linear; }
+  #scoreBox { top: 14px; right: 14px; text-align: right; min-width: 170px; }
+  #scoreBox .big { font-size: 30px; font-weight: 700; color: #ffd27d; line-height: 1; }
+  #scoreBox .label { font-size: 11px; color: #ffb347; letter-spacing: 1px; }
+  #timer { font-size: 22px; color: #9be8ff; }
+  #timer.urgent { color: #ff5a4d; }
+  #missionName { font-size: 14px; color: #ffe9c4; }
+  #missionProgress { font-size: 12px; color: #9be8ff; }
+  #gauges { bottom: 16px; left: 14px; width: 220px; }
+  .gauge { margin-top: 6px; }
+  .gauge .glabel { font-size: 11px; letter-spacing: 1px; display: flex; justify-content: space-between; }
+  .gauge .bar { height: 10px; background: rgba(255,255,255,0.15); border-radius: 5px; overflow: hidden; margin-top: 2px; }
+  .gauge .fill { height: 100%; background: #ffb347; border-radius: 5px; }
+  .gauge .fill.low { background: #ff5a4d; }
+  #hullFill { background: #7dd87d; }
+  #hullFill.low { background: #ff5a4d; }
+  #thrBox { bottom: 16px; right: 14px; width: 180px; }
+  #thrFill { background: #9be8ff; }
+  #banner { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); font-size: 34px; font-weight: 700; color: #ffd27d; text-align: center; }
+  #bannerSub { position: absolute; top: calc(30% + 44px); left: 50%; transform: translateX(-50%); font-size: 16px; color: #ffe9c4; text-align: center; }
+
+  /* Menus */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 22, 0.72); z-index: 10; color: #ffe9c4; }
+  .card { max-width: 640px; width: 90%; background: rgba(16, 22, 40, 0.92); border: 1px solid rgba(255, 180, 80, 0.45); border-radius: 14px; padding: 28px 32px; text-align: center; }
+  .card h1 { margin: 0 0 4px; font-size: 40px; color: #ffd27d; letter-spacing: 2px; }
+  .card h2 { margin: 0 0 16px; font-size: 22px; color: #ffd27d; }
+  .card .tagline { color: #9be8ff; margin-bottom: 20px; font-size: 14px; }
+  .missions { display: flex; gap: 12px; margin-bottom: 20px; }
+  .mission { flex: 1; background: rgba(255, 180, 80, 0.08); border: 1px solid rgba(255, 180, 80, 0.4); border-radius: 10px; padding: 14px 10px; cursor: pointer; text-align: center; color: #ffe9c4; font-family: inherit; }
+  .mission:hover { background: rgba(255, 180, 80, 0.22); }
+  .mission .mname { font-size: 16px; font-weight: 700; color: #ffd27d; margin-bottom: 6px; }
+  .mission .mdesc { font-size: 12px; line-height: 1.5; color: #ffe9c4; }
+  .controls { font-size: 12px; line-height: 1.9; color: #c9d4e8; margin-bottom: 8px; text-align: left; display: inline-block; }
+  .controls b { color: #ffd27d; }
+  .btn { display: inline-block; margin: 6px; padding: 10px 22px; font-size: 15px; font-family: inherit; background: #ff9a56; color: #1a1206; border: none; border-radius: 8px; cursor: pointer; font-weight: 700; }
+  .btn:hover { background: #ffb347; }
+  .btn.ghost { background: transparent; color: #ffd27d; border: 1px solid #ffd27d; }
+  #endLines { font-size: 14px; line-height: 1.8; color: #c9d4e8; margin: 10px 0; }
+  #endScore { font-size: 22px; color: #ffd27d; margin: 8px 0 16px; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Sunset Ring Run: fly a stunt plane over a sunset archipelago"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="hud" class="hidden">
+  <div id="speedAlt" class="panel">
+    <div class="row">
+      <div><div class="big" id="speed">0</div><div class="unit">KNOTS</div></div>
+      <div><div class="big" id="alt">0</div><div class="unit">ALT M</div></div>
+    </div>
+  </div>
+  <div id="compassBox" class="panel">
+    <div id="tape"></div>
+    <div id="tapeNeedle">000°</div>
+    <div id="targetRow"><span id="targetArrow">➤</span><span id="targetDist"></span></div>
+  </div>
+  <div id="scoreBox" class="panel">
+    <div class="label">SCORE</div>
+    <div class="big" id="score">0</div>
+    <div id="timer">02:00</div>
+    <div id="missionName">Ring Run</div>
+    <div id="missionProgress">Ring 0/12</div>
+  </div>
+  <div id="gauges" class="panel">
+    <div class="gauge"><div class="glabel"><span id="fuelText">FUEL 100%</span></div><div class="bar"><div class="fill" id="fuelFill" style="width:100%"></div></div></div>
+    <div class="gauge"><div class="glabel"><span id="hullText">HULL 100%</span></div><div class="bar"><div class="fill" id="hullFill" style="width:100%"></div></div></div>
+  </div>
+  <div id="thrBox" class="panel">
+    <div class="gauge"><div class="glabel"><span id="thrText">THR 0%</span></div><div class="bar"><div class="fill" id="thrFill" style="width:0%"></div></div></div>
+  </div>
+  <div id="banner" class="hidden"></div>
+  <div id="bannerSub" class="hidden"></div>
+</div>
+
+<div id="title" class="overlay">
+  <div class="card">
+    <h1>SUNSET RING RUN</h1>
+    <div class="tagline">A stunt plane, a sunset archipelago, and three ways to fly it. Pick a mission.</div>
+    <div class="missions">
+      <button class="mission" data-mission="rings"><div class="mname">Ring Run</div><div class="mdesc">Fly through 12 glowing rings in order against the clock. Each ring scores and adds time and fuel. Golden rings pay double.</div></button>
+      <button class="mission" data-mission="hop"><div class="mname">Island Hop</div><div class="mdesc">Land gently on North, East and South airstrips in order. Gentle landings score. Hard landings damage the plane.</div></button>
+      <button class="mission" data-mission="rescue"><div class="mname">Rescue Drop</div><div class="mdesc">Drop supply crates with Space onto the three orange zones. Accuracy scores. Six crates, no second chances.</div></button>
+    </div>
+    <div class="controls">
+      <b>↑ / W</b> climb &nbsp; <b>↓ / S</b> dive &nbsp; <b>← → / A D</b> roll &nbsp; <b>Shift</b> throttle up &nbsp; <b>Ctrl / F</b> throttle down<br>
+      <b>Space</b> drop a crate &nbsp; <b>P</b> pause &nbsp; <b>R</b> restart &nbsp; <b>M</b> mute &nbsp; Mouse: menus
+    </div>
+    <div class="tagline">Fuel burns with the throttle. Rings and the home strip refuel. Mind the balloons and the sea.</div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="card">
+    <h2>Paused</h2>
+    <button class="btn" data-action="resume">Resume</button>
+    <button class="btn ghost" data-action="restart">Restart mission</button>
+    <button class="btn ghost" data-action="title">Change mission</button>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="card">
+    <h2 id="endTitle">Crashed</h2>
+    <div id="endLines"></div>
+    <div id="endScore">Score: 0</div>
+    <button class="btn" data-action="restart">Fly again</button>
+    <button class="btn ghost" data-action="title">Change mission</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
